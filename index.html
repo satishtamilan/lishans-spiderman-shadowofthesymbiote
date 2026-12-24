@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spider-Man: Shadow of the Symbiote (fan game)</title>
+<link rel="stylesheet" href="style.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topleft">
+    <div class="bar-label"><span id="lvl">LV 1</span> <span id="suitName">Classic Suit</span></div>
+    <div class="bar"><div id="hpFill" class="fill hp"></div></div>
+    <div class="bar thin"><div id="xpFill" class="fill xp"></div></div>
+    <div id="allyHint"></div>
+  </div>
+  <div id="topcenter">
+    <div id="clock">08:00</div>
+    <div id="weatherName">Clear</div>
+  </div>
+  <div id="topright">
+    <div id="chapterTitle"></div>
+    <div id="objective"></div>
+    <div id="crimeInfo"></div>
+  </div>
+  <div id="bossBar" class="hidden">
+    <div id="bossName"></div>
+    <div class="bar boss"><div id="bossFill" class="fill bossfill"></div></div>
+  </div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="district"></div>
+  <div id="crosshair"></div>
+  <div id="spidersense">!</div>
+  <div id="notify"></div>
+  <div id="prompt"></div>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+</div>
+
+<div id="dialogue" class="hidden">
+  <div id="dlgName"></div>
+  <div id="dlgText"></div>
+  <div id="dlgHint">Enter / Click to continue</div>
+</div>
+
+<div id="title" class="screen">
+  <div class="logo">SPIDER-MAN</div>
+  <div class="sublogo">SHADOW OF THE SYMBIOTE</div>
+  <div class="menu">
+    <button id="btnContinue" class="hidden">Continue</button>
+    <button id="btnNew">New Game</button>
+    <button id="btnFree">Free Roam (skip story)</button>
+    <button id="btnControls">Controls</button>
+  </div>
+  <div class="fineprint">Unofficial, non-commercial fan game. Spider-Man and related characters are property of Marvel.</div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>Paused</h2>
+  <div class="settings">
+    <label>Time of day <input id="setTime" type="range" min="0" max="24" step="0.1" /> <span id="setTimeVal"></span></label>
+    <label>Day length
+      <select id="setDayLen">
+        <option value="6">6 min</option>
+        <option value="12">12 min</option>
+        <option value="24">24 min</option>
+        <option value="0">Frozen</option>
+      </select>
+    </label>
+    <label>Weather
+      <select id="setWeather">
+        <option value="auto">Dynamic</option>
+        <option value="clear">Clear</option>
+        <option value="cloudy">Cloudy</option>
+        <option value="rain">Rain</option>
+        <option value="storm">Thunderstorm</option>
+        <option value="fog">Fog</option>
+        <option value="snow">Snow</option>
+      </select>
+    </label>
+    <label>Graphics
+      <select id="setQuality">
+        <option value="high">High (bloom + shadows)</option>
+        <option value="medium">Medium (shadows)</option>
+        <option value="low">Low</option>
+      </select>
+    </label>
+    <label>Mouse sensitivity <input id="setSens" type="range" min="0.3" max="3" step="0.1" /></label>
+    <label>Volume <input id="setVol" type="range" min="0" max="1" step="0.05" /></label>
+  </div>
+  <div class="menu row">
+    <button id="btnResume">Resume</button>
+    <button id="btnControls2">Controls</button>
+    <button id="btnReset">Reset Save</button>
+  </div>
+</div>
+
+<div id="controls" class="screen hidden">
+  <h2>Controls</h2>
+  <table>
+    <tr><td>W A S D</td><td>Move / crawl on walls</td></tr>
+    <tr><td>Mouse</td><td>Look (click the game to lock the mouse)</td></tr>
+    <tr><td>Shift</td><td>Sprint</td></tr>
+    <tr><td>Space</td><td>Jump. Hold in the air to web-swing, release to launch</td></tr>
+    <tr><td>Right mouse</td><td>Web-swing (alternative)</td></tr>
+    <tr><td>E</td><td>Web-zip to the point under the crosshair</td></tr>
+    <tr><td>Left mouse</td><td>Punch combo (auto-targets nearby enemies)</td></tr>
+    <tr><td>F</td><td>Web shot (stuns enemies, damages cars and flyers)</td></tr>
+    <tr><td>Q</td><td>Dodge</td></tr>
+    <tr><td>C</td><td>Let go of a wall</td></tr>
+    <tr><td>G</td><td>Call a Spider ally for help</td></tr>
+    <tr><td>B</td><td>Toggle Symbiote suit (once unlocked)</td></tr>
+    <tr><td>M</td><td>Big map</td></tr>
+    <tr><td>Esc / P</td><td>Pause, time and weather settings</td></tr>
+  </table>
+  <div class="menu row"><button id="btnBack">Back</button></div>
+</div>
+
+<div id="loading" class="screen"><div class="logo small">Building the city…</div></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

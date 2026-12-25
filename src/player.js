@@ -95,9 +95,7 @@ export class Player {
 
   // Input direction in world space relative to camera yaw.
   moveInput() {
-    const inp = this.game.input;
-    const f = (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0);
-    const s = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0);
+    const { f, s } = this.game.input.axes();
     const cy = this.game.cam.yaw;
     const dir = new THREE.Vector3(Math.sin(cy) * f - Math.cos(cy) * s, 0, Math.cos(cy) * f + Math.sin(cy) * s);
     if (dir.lengthSq() > 1) dir.normalize();
@@ -255,8 +253,7 @@ export class Player {
     const inp = this.game.input;
     const w = this.wall;
     const n = w.normal;
-    const f = (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0);
-    const s = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0);
+    const { f, s } = inp.axes();
     const camRight = new THREE.Vector3(-Math.cos(this.game.cam.yaw), 0, Math.sin(this.game.cam.yaw));
     const tangent = new THREE.Vector3(-n.z, 0, n.x);
     const side = Math.sign(tangent.dot(camRight)) || 1;

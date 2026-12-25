@@ -120,7 +120,7 @@ export class UI {
     e.lvl.textContent = `LV ${p.level}`;
     e.suitName.textContent = p.suit === 'symbiote' ? 'Symbiote Suit' : 'Classic Suit';
     const allies = g.story.unlockedAllies.length;
-    e.allyHint.textContent = allies ? `G: call Spider ally (${allies} unlocked)${p.symbioteUnlocked ? ' · B: suit' : ''}` : p.symbioteUnlocked ? 'B: switch suit' : '';
+    e.allyHint.textContent = g.touch.active ? '' : allies ? `G: call Spider ally (${allies} unlocked)${p.symbioteUnlocked ? ' · B: suit' : ''}` : p.symbioteUnlocked ? 'B: switch suit' : '';
     e.clock.textContent = g.sky.hourString + (g.sky.night > 0.5 ? ' ☾' : ' ☀');
     e.weatherName.textContent = g.weather.name + (g.weather.mode === 'auto' ? '' : g.weather.mode === 'sync' ? ' (host)' : ' (locked)');
     const net = g.net;

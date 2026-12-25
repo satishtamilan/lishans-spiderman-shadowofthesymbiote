@@ -70,3 +70,58 @@ select { font: inherit; padding: 4px 6px; background: #111; color: #fff; border:
 table { border-collapse: collapse; background: rgba(0,0,0,.45); border-radius: 8px; }
 td { padding: 6px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
 td:first-child { font-weight: 800; color: #ffcf3a; white-space: nowrap; }
+
+/* Touch controls */
+.touchonly, #rotateHint { display: none; }
+body.touch .touchonly { display: table; }
+body.touch #controls table:not(.touchonly) { display: none; }
+body.touch { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#touch { position: fixed; inset: 0; z-index: 4; touch-action: none; }
+#stickBase { position: absolute; left: calc(env(safe-area-inset-left) + 100px); top: calc(100% - 100px); width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.2); opacity: .55; pointer-events: none; }
+#stickBase.on { opacity: 1; }
+#stickKnob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+#stickKnob.sprint { background: #ffcf3a; }
+.tbtn { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; white-space: pre-line; font-weight: 800; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; text-shadow: 0 1px 2px #000; }
+.tbtn.act { width: 64px; height: 64px; border-radius: 50%; font-size: 11px; letter-spacing: .5px; background: rgba(228,0,43,.45); border: 2px solid rgba(255,255,255,.45); }
+.tbtn.big { width: 86px; height: 86px; font-size: 12px; line-height: 1.2; }
+.tbtn.sys { width: 46px; height: 34px; border-radius: 6px; font-size: 11px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.35); }
+.tbtn.on { background: rgba(255,60,90,.85); transform: scale(.92); }
+.tbtn.sys.on { background: rgba(255,255,255,.35); }
+#tJump  { right: calc(env(safe-area-inset-right) + 22px);  bottom: 22px; }
+#tPunch { right: calc(env(safe-area-inset-right) + 124px); bottom: 20px; }
+#tWeb   { right: calc(env(safe-area-inset-right) + 32px);  bottom: 124px; }
+#tZip   { right: calc(env(safe-area-inset-right) + 116px); bottom: 100px; }
+#tDodge { right: calc(env(safe-area-inset-right) + 204px); bottom: 26px; }
+#tDrop  { right: calc(env(safe-area-inset-right) + 198px); bottom: 108px; background: rgba(40,120,255,.5); }
+#tPause { left: calc(env(safe-area-inset-left) + 18px);  top: 86px; }
+#tMap   { left: calc(env(safe-area-inset-left) + 72px);  top: 86px; }
+#tAlly  { left: calc(env(safe-area-inset-left) + 126px); top: 86px; }
+#tSuit  { left: calc(env(safe-area-inset-left) + 180px); top: 86px; }
+body.touch #topleft { width: 220px; left: calc(env(safe-area-inset-left) + 18px); }
+body.touch #minimap:not(.big), body.touch #district { display: none; }
+body.touch #minimap.big { z-index: 3; }
+body.touch #dialogue { left: 50%; transform: translateX(-50%); bottom: auto; top: 64px; width: min(560px, 62vw); padding: 10px 14px; }
+body.touch #dlgText { font-size: 15px; }
+body.touch #prompt { bottom: 50%; }
+body.touch #bossBar { bottom: auto; top: 74px; width: min(420px, 50vw); }
+@media (orientation: portrait) {
+  body.touch #rotateHint { display: block; position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; padding: 8px 14px; border-radius: 6px; background: rgba(0,0,0,.75); font-size: 14px; pointer-events: none; white-space: nowrap; }
+}
+
+/* Small screens (phones): keep menus scrollable and compact */
+.screen { overflow-y: auto; justify-content: safe center; padding: 16px; }
+@media (max-height: 560px), (max-width: 640px) {
+  .logo { font-size: 46px; letter-spacing: 3px; }
+  .sublogo { font-size: 13px; letter-spacing: 6px; margin-bottom: 14px; }
+  .menu { gap: 6px; min-width: 240px; }
+  .menu.row { margin-top: 10px; flex-wrap: wrap; }
+  button { font-size: 15px; padding: 8px 16px; }
+  h2 { margin: 4px 0 8px; font-size: 20px; }
+  .settings { min-width: 0; width: min(460px, 94vw); gap: 6px; padding: 10px 14px; font-size: 14px; }
+  .settings input[type=range] { width: 140px; }
+  td { padding: 4px 10px; font-size: 13px; }
+  .coophelp { margin-top: 10px; font-size: 12px; }
+  .fineprint { position: static; margin-top: 10px; max-width: 94vw; text-align: center; }
+  #topright { font-size: 13px; }
+  #objective { font-size: 14px; }
+}

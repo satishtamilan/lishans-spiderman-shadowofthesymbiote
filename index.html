@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <title>Spider-Man: Shadow of the Symbiote (fan game)</title>
 <link rel="stylesheet" href="style.css" />
 <script type="importmap">
@@ -139,8 +141,18 @@
     <tr><td>M</td><td>Big map</td></tr>
     <tr><td>Esc / P</td><td>Pause, time and weather settings</td></tr>
   </table>
+  <table class="touchonly">
+    <tr><td>Left thumb</td><td>Joystick: move. Push to the edge to sprint</td></tr>
+    <tr><td>Right thumb</td><td>Drag anywhere to look around</td></tr>
+    <tr><td>JUMP / SWING</td><td>Tap to jump. Hold in the air to web-swing, release to launch</td></tr>
+    <tr><td>PUNCH · WEB · ZIP · DODGE</td><td>Fight, web shot, web-zip to the crosshair, dodge</td></tr>
+    <tr><td>LET GO</td><td>Appears while wall-crawling</td></tr>
+    <tr><td>❚❚ · MAP · ALLY · SUIT</td><td>Pause, big map, call an ally, switch suit</td></tr>
+  </table>
   <div class="menu row"><button id="btnBack">Back</button></div>
 </div>
+
+<div id="rotateHint">Turn your phone sideways for the best view</div>
 
 <div id="loading" class="screen"><div class="logo small">Building the city…</div></div>
 

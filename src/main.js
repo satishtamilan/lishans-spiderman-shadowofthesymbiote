@@ -13,6 +13,7 @@ import { CrimeManager } from './crime.js';
 import { Story } from './story.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
+import { TouchControls } from './touch.js';
 import { AudioFX } from './audio.js';
 import { Net } from './net.js';
 import { clamp, damp } from './utils.js';
@@ -80,7 +81,8 @@ class Game {
     this.paused = true;
     this.started = false;
     this.cutscene = false;
-    this.settings = { dayLen: 12, weather: 'auto', quality: 'high', sens: 1, volume: 0.6, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+    const phone = matchMedia('(pointer: coarse)').matches;
+    this.settings = { dayLen: 12, weather: 'auto', quality: phone ? 'low' : 'high', sens: 1, volume: 0.6, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
 
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(innerWidth, innerHeight);
@@ -99,6 +101,7 @@ class Game {
     this.composer.addPass(new OutputPass());
 
     this.input = new Input(this.canvas);
+    this.touch = new TouchControls(this);
     this.audio = new AudioFX();
     this.world = new World(this.scene);
     this.sky = new Sky(this.scene);
@@ -229,6 +232,9 @@ class Game {
   startGame(save, mode = 'story') {
     if (this.started) return;
     document.activeElement?.blur?.();
+    if (this.touch.active) {
+      document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+    }
     this.audio.init();
     if (save) {
       const p = this.player;
@@ -273,7 +279,7 @@ class Game {
       $('setWeather').value = this.weather.mode;
       document.exitPointerLock?.();
     } else {
-      this.canvas.requestPointerLock?.();
+      if (!this.touch.active) this.canvas.requestPointerLock?.();
       this.clock.getDelta();
     }
   }
@@ -317,6 +323,7 @@ class Game {
       this.world.update(raw, this.time, this.sky.night, this.weather.wet, this.weather.snowCover);
       this.traffic.update(raw, this.sky.night);
     }
+    this.touch.update();
     this.render();
     this.input.endFrame();
   }

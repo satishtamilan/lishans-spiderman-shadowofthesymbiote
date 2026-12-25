@@ -14,6 +14,7 @@ import { Story } from './story.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { AudioFX } from './audio.js';
+import { Net } from './net.js';
 import { clamp, damp } from './utils.js';
 
 const SAVE_KEY = 'spiderman-sots-save-v1';
@@ -121,9 +122,16 @@ class Game {
     this.input.onLockChange = (locked) => { if (!locked && this.started && !this.paused) this.pause(true); };
 
     this.clock = new THREE.Clock();
+    this.lastFrameAt = performance.now();
+    this.startBackgroundTicker();
     $('loading').classList.add('hidden');
     if (localStorage.getItem(SAVE_KEY)) $('btnContinue').classList.remove('hidden');
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  players() {
+    const r = this.net?.remote;
+    return r && r.hasState ? [this.player, r] : [this.player];
   }
 
   on(name, fn) { (this.listeners[name] ||= []).push(fn); }
@@ -161,16 +169,54 @@ class Game {
     $('setQuality').value = s.quality;
     $('setSens').value = s.sens;
     $('setVol').value = s.volume;
-    time.addEventListener('input', () => { this.sky.time = Number(time.value); timeVal.textContent = this.sky.hourString; });
-    $('setDayLen').addEventListener('change', (e) => { s.dayLen = Number(e.target.value); this.applySettings(); });
-    $('setWeather').addEventListener('change', (e) => { s.weather = e.target.value; this.weather.setMode(s.weather); this.applySettings(); });
+    const hostOnly = () => {
+      if (!this.net?.isGuest) return false;
+      this.ui.prompt('The host controls time and weather in co-op', 2.5);
+      return true;
+    };
+    time.addEventListener('input', () => { if (hostOnly()) return; this.sky.time = Number(time.value); timeVal.textContent = this.sky.hourString; });
+    $('setDayLen').addEventListener('change', (e) => { if (hostOnly()) return; s.dayLen = Number(e.target.value); this.applySettings(); });
+    $('setWeather').addEventListener('change', (e) => { if (hostOnly()) return; s.weather = e.target.value; this.weather.setMode(s.weather); this.applySettings(); });
     $('setQuality').addEventListener('change', (e) => { s.quality = e.target.value; this.applySettings(); });
     $('setSens').addEventListener('input', (e) => { s.sens = Number(e.target.value); this.applySettings(); });
     $('setVol').addEventListener('input', (e) => { s.volume = Number(e.target.value); this.applySettings(); });
 
-    $('btnNew').onclick = () => { localStorage.removeItem(SAVE_KEY); this.startGame(null); };
-    $('btnContinue').onclick = () => this.startGame(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'));
-    $('btnFree').onclick = () => { this.startGame(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'), true); };
+    const savedGame = () => JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    $('btnNew').onclick = () => { localStorage.removeItem(SAVE_KEY); this.startGame(null, 'story'); };
+    $('btnContinue').onclick = () => this.startGame(savedGame(), 'story');
+    $('btnFree').onclick = () => this.startGame(savedGame(), 'free');
+
+    const status = (msg) => { $('coopStatus').textContent = msg; };
+    $('btnCoop').onclick = () => { $('title').classList.add('hidden'); $('coop').classList.remove('hidden'); status(''); $('joinCode').focus(); };
+    $('btnCoopBack').onclick = () => {
+      this.net?.peer?.destroy();
+      this.net = null;
+      $('coop').classList.add('hidden'); $('title').classList.remove('hidden');
+    };
+    $('btnHost').onclick = () => {
+      if (!window.Peer) { status('Networking library failed to load'); return; }
+      this.net = new Net(this);
+      this.net.host((msg) => {
+        status(msg);
+        if (msg.startsWith('Network')) this.ui.notify('CO-OP ERROR', `${msg}. Check your internet connection.`);
+      });
+      $('coop').classList.add('hidden');
+      this.startGame(savedGame(), 'coop');
+    };
+    const join = () => {
+      const code = $('joinCode').value.trim().toUpperCase();
+      if (code.length !== 5) { status('Enter the 5-letter room code from the host'); return; }
+      if (!window.Peer) { status('Networking library failed to load'); return; }
+      this.net?.peer?.destroy();
+      this.net = new Net(this);
+      this.net.join(code, status, () => {
+        $('coop').classList.add('hidden');
+        this.startGame(savedGame(), 'coop');
+        this.net.becomeClient();
+      });
+    };
+    $('btnJoin').onclick = join;
+    $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); e.stopPropagation(); });
     const showControls = (from) => { this.controlsFrom = from; $(from).classList.add('hidden'); $('controls').classList.remove('hidden'); };
     $('btnControls').onclick = () => showControls('title');
     $('btnControls2').onclick = () => showControls('pause');
@@ -179,7 +225,8 @@ class Game {
     $('btnReset').onclick = () => { if (confirm('Erase your save and restart?')) { localStorage.removeItem(SAVE_KEY); location.reload(); } };
   }
 
-  startGame(save, free = false) {
+  // mode: 'story' | 'free' | 'coop'
+  startGame(save, mode = 'story') {
     if (this.started) return;
     document.activeElement?.blur?.();
     this.audio.init();
@@ -193,15 +240,28 @@ class Game {
     $('title').classList.add('hidden');
     this.ui.show(true);
     this.started = true;
-    if (free) this.story.skipToFree();
-    else this.story.begin();
+    this.coop = mode === 'coop';
+    if (mode === 'free') this.story.skipToFree();
+    else if (mode === 'coop') {
+      this.player.symbioteUnlocked = !!this.story.symbioteFinal;
+      this.story.enterFree();
+      this.ui.setObjective('Co-op Free Roam', 'Team up and stop crimes across the city');
+    } else this.story.begin();
     this.pause(false);
   }
 
   save() {
     if (!this.started) return;
     const p = this.player;
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ level: p.level, xp: p.xp, crime: this.crime.serialize(), story: this.story.serialize(), time: this.sky.time }));
+    const prev = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      level: p.level,
+      xp: p.xp,
+      // Co-op runs in free roam and mirrors the host's city, so it must not overwrite solo story or crime progress.
+      crime: this.net?.isGuest ? prev?.crime ?? null : this.crime.serialize(),
+      story: this.coop ? prev?.story ?? null : this.story.serialize(),
+      time: this.sky.time,
+    }));
   }
 
   pause(on) {
@@ -225,9 +285,26 @@ class Game {
     for (const e of this.npcs.enemies) if (!e.isBoss) e.alerted = false;
   }
 
+  // Browsers stop animation frames for hidden tabs, but worker timers keep firing. During co-op this keeps
+  // the simulation and network sync alive (without rendering) so the partner's game never freezes.
+  startBackgroundTicker() {
+    const src = 'setInterval(() => postMessage(0), 50);';
+    const worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    worker.onmessage = () => {
+      if (!this.started || !this.net?.connected || performance.now() - this.lastFrameAt < 250) return;
+      this.input.enabled = false;
+      this.update(Math.min(this.clock.getDelta(), 0.1));
+      this.input.endFrame();
+    };
+  }
+
   frame() {
+    this.lastFrameAt = performance.now();
     const raw = Math.min(this.clock.getDelta(), 0.05);
-    if (this.started && !this.paused) this.update(raw);
+    // In co-op the world keeps running while the menu is open, since the partner is still playing.
+    const live = this.started && (!this.paused || this.net?.connected);
+    this.input.enabled = !this.paused;
+    if (live) this.update(raw);
     else if (!this.started) {
       // Title screen: slow orbit around the skyline.
       this.time += raw;
@@ -257,6 +334,7 @@ class Game {
 
     const prevPos = this.camera.position.clone();
     this.player.update(dt);
+    this.net?.update(raw);
     this.npcs.update(dt);
     this.npcs.ensureCivilians(this.settings.quality === 'low' ? 18 : 36);
     this.traffic.update(dt, this.sky.night);

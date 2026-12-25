@@ -36,12 +36,25 @@ export class CrimeManager {
 
   get difficulty() { return 1 + (this.game.player.level - 1) * 0.12; }
 
+  get coop() { return !!this.game.net?.connected; }
+
+  // Shows a notification locally and mirrors it to the co-op partner.
+  announce(title, sub, sound) {
+    this.game.ui.notify(title, sub);
+    if (sound) this.game.audio[sound]();
+    if (this.game.net?.isHost) this.game.net.send({ t: 'note', a: title, b: sub, s: sound });
+  }
+
+  nearestPlayerDist(pos) {
+    return Math.min(...this.game.players().map((pl) => pl.pos.distanceTo(pos)));
+  }
+
   serialize() { return { districtCrime: this.districtCrime, stopped: this.stopped }; }
   load(d) { if (d) { this.districtCrime = d.districtCrime || this.districtCrime; this.stopped = d.stopped || 0; } }
 
   pickType() {
     const night = this.game.sky.night > 0.5;
-    const entries = Object.entries(CRIME_TYPES).filter(([, t]) => !t.night || night);
+    const entries = Object.entries(CRIME_TYPES).filter(([, t]) => (!t.night || night) && !(t.getaway && this.coop));
     const total = entries.reduce((s, [, t]) => s + t.weight, 0);
     let r = Math.random() * total;
     for (const [k, t] of entries) { r -= t.weight; if (r <= 0) return k; }
@@ -49,7 +62,8 @@ export class CrimeManager {
   }
 
   spawn(forceType = null) {
-    const p = this.game.player.pos;
+    const players = this.game.players();
+    const p = players[Math.floor(Math.random() * players.length)].pos;
     const typeKey = forceType || this.pickType();
     const type = CRIME_TYPES[typeKey];
     let pos;
@@ -66,8 +80,7 @@ export class CrimeManager {
       timeLeft: type.time, district: this.game.world.districtIndex(pos.x, pos.z),
     };
     this.crimes.push(c);
-    this.game.ui.notify(`CRIME: ${type.name}`, `${DISTRICTS[c.district]} · ${Math.round(pos.distanceTo(p))}m`);
-    this.game.audio.alert();
+    this.announce(`CRIME: ${type.name}`, DISTRICTS[c.district], 'alert');
     return c;
   }
 
@@ -100,9 +113,9 @@ export class CrimeManager {
     const d = c.district;
     this.districtCrime[d] = Math.max(0, this.districtCrime[d] - 8);
     this.game.player.addXP(c.type.xp);
-    this.game.audio.success();
-    this.game.ui.notify('CRIME STOPPED', `+${c.type.xp} XP · ${DISTRICTS[d]} crime ${this.districtCrime[d]}%`);
-    if (this.districtCrime[d] === 0) this.game.ui.notify(`${DISTRICTS[d].toUpperCase()} IS SAFE`, 'District crime eliminated');
+    if (this.coop) this.game.net.send({ t: 'xp', n: c.type.xp });
+    this.announce('CRIME STOPPED', `+${c.type.xp} XP · ${DISTRICTS[d]} crime ${this.districtCrime[d]}%`, 'success');
+    if (this.districtCrime[d] === 0) this.announce(`${DISTRICTS[d].toUpperCase()} IS SAFE`, 'District crime eliminated');
     this.cleanup(c, 6);
     this.game.emit('crimeStopped', c);
     this.game.save();
@@ -112,7 +125,7 @@ export class CrimeManager {
     c.state = 'failed';
     const d = c.district;
     this.districtCrime[d] = Math.min(100, this.districtCrime[d] + 5);
-    this.game.ui.notify('THEY GOT AWAY', `${DISTRICTS[d]} crime rises to ${this.districtCrime[d]}%`);
+    this.announce('THEY GOT AWAY', `${DISTRICTS[d]} crime rises to ${this.districtCrime[d]}%`);
     this.cleanup(c, 0);
   }
 
@@ -139,6 +152,10 @@ export class CrimeManager {
 
   update(dt) {
     const g = this.game, p = g.player.pos;
+    if (this.client) {
+      for (const c of this.crimes) c.beacon.material.opacity = 0.18 + Math.sin(g.time * 4) * 0.08;
+      return;
+    }
     if (this.enabled && !g.story.blocksCrime) {
       this.timer -= dt;
       const d = g.world.districtIndex(p.x, p.z);
@@ -152,8 +169,9 @@ export class CrimeManager {
       c.timeLeft -= dt;
       c.beacon.material.opacity = 0.18 + Math.sin(g.time * 4) * 0.08;
       if (c.car && !c.carStopped) { c.pos.copy(c.car.pos); c.beacon.position.copy(c.car.pos); }
-      if (c.state === 'pending' && c.pos.distanceTo(p) < 130) this.activate(c);
-      if (c.state === 'active' && !c.car && c.pos.distanceTo(p) < 25) c.timeLeft = Math.max(c.timeLeft, 20);
+      const near = this.nearestPlayerDist(c.pos);
+      if (c.state === 'pending' && near < 130) this.activate(c);
+      if (c.state === 'active' && !c.car && near < 25) c.timeLeft = Math.max(c.timeLeft, 20);
       if (c.timeLeft <= 0 && (c.state === 'pending' || c.state === 'active')) this.fail(c);
     }
   }

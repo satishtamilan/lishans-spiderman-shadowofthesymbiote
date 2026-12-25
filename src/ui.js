@@ -6,7 +6,7 @@ export class UI {
   constructor(game) {
     this.game = game;
     this.el = {};
-    for (const id of ['hud', 'hpFill', 'xpFill', 'lvl', 'suitName', 'allyHint', 'clock', 'weatherName', 'chapterTitle', 'objective', 'crimeInfo', 'bossBar', 'bossName', 'bossFill', 'minimap', 'district', 'crosshair', 'spidersense', 'notify', 'prompt', 'vignette', 'flash', 'dialogue', 'dlgName', 'dlgText']) this.el[id] = $(id);
+    for (const id of ['hud', 'hpFill', 'xpFill', 'lvl', 'suitName', 'allyHint', 'clock', 'weatherName', 'coopInfo', 'chapterTitle', 'objective', 'crimeInfo', 'bossBar', 'bossName', 'bossFill', 'minimap', 'district', 'crosshair', 'spidersense', 'notify', 'prompt', 'vignette', 'flash', 'dialogue', 'dlgName', 'dlgText']) this.el[id] = $(id);
     this.mm = this.el.minimap.getContext('2d');
     this.bigMap = false;
     this.objSub = '';
@@ -122,7 +122,12 @@ export class UI {
     const allies = g.story.unlockedAllies.length;
     e.allyHint.textContent = allies ? `G: call Spider ally (${allies} unlocked)${p.symbioteUnlocked ? ' · B: suit' : ''}` : p.symbioteUnlocked ? 'B: switch suit' : '';
     e.clock.textContent = g.sky.hourString + (g.sky.night > 0.5 ? ' ☾' : ' ☀');
-    e.weatherName.textContent = g.weather.name + (g.weather.mode === 'auto' ? '' : ' (locked)');
+    e.weatherName.textContent = g.weather.name + (g.weather.mode === 'auto' ? '' : g.weather.mode === 'sync' ? ' (host)' : ' (locked)');
+    const net = g.net;
+    let coop = '';
+    if (net?.connected && net.remote) coop = `CO-OP · ${net.remote.label} Lv ${net.remote.level} · ${Math.round(net.remote.pos.distanceTo(p.pos))}m`;
+    else if (net?.isHost) coop = net.open ? `ROOM CODE: ${net.code} · waiting for Player 2` : 'Creating room…';
+    if (coop !== this.coopText) { this.coopText = coop; e.coopInfo.textContent = coop; }
     const di = g.world.districtIndex(p.pos.x, p.pos.z);
     e.district.textContent = `${DISTRICTS[di]} · Crime ${g.crime.districtCrime[di]}% · Stopped ${g.crime.stopped}`;
     const near = g.crime.nearest();
@@ -173,6 +178,8 @@ export class UI {
     for (const e of g.npcs.enemies) if (e.active && e.pos.distanceTo(p) < 120) dot(e.pos.x, e.pos.z, '#ff4444', e.isBoss ? 6 : 2.5);
     for (const c of g.crime.active) { dot(c.pos.x, c.pos.z, '#ff1a1a', 7); dot(c.pos.x, c.pos.z, '#fff', 2.5); }
     for (const a of g.npcs.allies) dot(a.pos.x, a.pos.z, '#33e0ff', 4);
+    const rp = g.net?.remote;
+    if (rp?.hasState) { dot(rp.pos.x, rp.pos.z, '#000', 7); dot(rp.pos.x, rp.pos.z, '#4dff88', 5); }
     const op = g.story.objectivePos;
     if (op) { dot(op.x, op.z, '#ffd21f', 7); dot(op.x, op.z, '#000', 2.5); }
     const [px, py] = toScreen(p.x, p.z);

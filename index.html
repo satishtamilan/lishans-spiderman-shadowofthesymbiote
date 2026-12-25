@@ -27,6 +27,7 @@
   <div id="topcenter">
     <div id="clock">08:00</div>
     <div id="weatherName">Clear</div>
+    <div id="coopInfo"></div>
   </div>
   <div id="topright">
     <div id="chapterTitle"></div>
@@ -60,9 +61,24 @@
     <button id="btnContinue" class="hidden">Continue</button>
     <button id="btnNew">New Game</button>
     <button id="btnFree">Free Roam (skip story)</button>
+    <button id="btnCoop">Co-op Online (2 players)</button>
     <button id="btnControls">Controls</button>
   </div>
   <div class="fineprint">Unofficial, non-commercial fan game. Spider-Man and related characters are property of Marvel.</div>
+</div>
+
+<div id="coop" class="screen hidden">
+  <h2>Co-op Online · 2 Players</h2>
+  <div class="menu">
+    <button id="btnHost">Host a game</button>
+    <div class="joinrow">
+      <input id="joinCode" maxlength="5" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" />
+      <button id="btnJoin">Join</button>
+    </div>
+    <div id="coopStatus"></div>
+    <button id="btnCoopBack">Back</button>
+  </div>
+  <div class="coophelp">Free-roam co-op: swing, fight and stop crimes together. The host gets a 5-letter room code to share with a friend, who types it here to join. Each player uses their own computer.</div>
 </div>
 
 <div id="pause" class="screen hidden">
@@ -128,6 +144,7 @@
 
 <div id="loading" class="screen"><div class="logo small">Building the city…</div></div>
 
+<script src="vendor/peerjs/peerjs.min.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

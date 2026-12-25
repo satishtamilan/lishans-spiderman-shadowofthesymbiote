@@ -27,6 +27,7 @@ Upload this folder as-is to any static host:
 - **Weather**: clear, cloudy, rain, thunderstorm, fog, and snow, either dynamic or locked. Roads get wet, roofs collect snow, and wind affects swinging. Rain weakens Sandman and thunder stuns Venom.
 - **Crime system**: five crime types that spawn more often at night. Each of the four districts has a crime level that drops as you clean it up and rises when criminals escape. You earn XP and level up.
 - **Movement**: web-swinging, web-zip, wall-crawling, combo combat, web shots, dodging, and spider-sense.
+- **Online co-op (2 players)**: from the title screen choose *Co-op Online*. One player hosts and shares the 5-letter room code; the other enters it and joins. Both players swing through the same city in free roam, with the same time, weather, crimes, and enemies. It runs peer-to-peer through the free PeerJS cloud server, so no game server is needed. Car-chase crimes are off in co-op, and the story stays single-player.
 
 Progress is saved in the browser (localStorage).
 

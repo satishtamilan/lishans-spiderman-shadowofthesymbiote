@@ -23,9 +23,12 @@ export const ALLIES = {
 };
 
 // ---------------- Enemies ----------------
+let nextEnemyId = 1;
+
 class Enemy {
   constructor(game, type, pos, tag, opts = {}) {
     this.game = game;
+    this.id = nextEnemyId++;
     this.type = type;
     this.tag = tag;
     this.scale = opts.scale || (type === 'brute' ? 1.3 : 1);
@@ -51,6 +54,13 @@ class Enemy {
 
   get center() { return _v2.copy(this.pos).setY(this.pos.y + 1.0 * this.scale); }
   get active() { return !this.dead && !this.removed; }
+
+  // Nearest human player (local or co-op partner).
+  get target() {
+    const g = this.game, r = g.net?.remote;
+    if (!r || !r.hasState) return g.player;
+    return this.pos.distanceToSquared(r.pos) < this.pos.distanceToSquared(g.player.pos) ? r : g.player;
+  }
 
   takeHit(dmg, dir, knock = false, source = 'player') {
     if (this.dead) return;
@@ -88,7 +98,9 @@ class Enemy {
     this.hp = 0;
     if (this.cocoon) { this.cocoon.removeFromParent(); this.cocoon = null; }
     this.game.emit('enemyKO', this);
-    if (source === 'player') this.game.player.addXP(this.isBoss ? 300 : this.type === 'brute' ? 25 : 12);
+    const xp = this.isBoss ? 300 : this.type === 'brute' ? 25 : 12;
+    if (source === 'player') this.game.player.addXP(xp);
+    else if (source === 'remote') this.game.net?.send({ t: 'xp', n: xp });
   }
 
   physics(dt) {
@@ -122,7 +134,7 @@ class Enemy {
   }
 
   facePlayer(dt) {
-    const d = _v.subVectors(this.game.player.pos, this.pos);
+    const d = _v.subVectors(this.isBoss ? this.game.player.pos : this.target.pos, this.pos);
     this.yaw = angleLerp(this.yaw, Math.atan2(d.x, d.z), 1 - Math.exp(-8 * dt));
   }
 
@@ -138,6 +150,7 @@ class Enemy {
       if (this.koT > 7) this.model.root.position.y -= dt * 0.6;
       if (this.koT > 9) this.remove();
       else this.syncModel();
+      this.anim = 'ko';
       return;
     }
     this.stunT = Math.max(0, this.stunT - dt);
@@ -147,6 +160,7 @@ class Enemy {
     this.physics(dt);
     if (this.webT > 0 || this.stunT > 0) {
       this.model.animate(dt, 'stun');
+      this.anim = 'stun';
       this.syncModel();
       return;
     }
@@ -155,7 +169,7 @@ class Enemy {
   }
 
   think(dt) {
-    const p = this.game.player;
+    const p = this.target;
     const dist = this.pos.distanceTo(p.pos);
     const npcs = this.game.npcs;
     let anim = 'idle', o = {};
@@ -195,23 +209,27 @@ class Enemy {
     }
     if (this.swingT > 0) { this.swingT -= dt; anim = 'attack'; o.t = 0.6 + (0.3 - this.swingT) * 1.3; }
     o.speed = Math.hypot(this.vel.x, this.vel.z);
+    this.anim = anim;
+    this.animT = o.t || 0;
     this.model.animate(dt, anim, o);
   }
 
   beginWindup(t) {
     this.state = 'windup'; this.t2 = 0; this.windup = t;
-    const p = this.game.player;
+    const p = this.target;
     if (this.pos.distanceTo(p.pos) < (this.type === 'gunner' ? 50 : 8)) { p.senseT = t + 0.15; this.game.audio.sense(); }
   }
 
   fire() {
-    const p = this.game.player;
+    const p = this.target;
     const from = this.model.handWorld(false, new THREE.Vector3());
     const to = p.center.clone();
     const chance = clamp(0.75 - p.speed * 0.025, 0.12, 0.75);
     const hit = Math.random() < chance && p.dodgeT <= 0;
     if (!hit) to.add(new THREE.Vector3(rand(-2, 2), rand(-1, 2), rand(-2, 2)));
     this.game.npcs.tracer(from, to);
+    const r = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
+    this.game.net?.send({ t: 'tr', a: r(from), b: r(to) });
     this.game.audio.gun();
     if (hit) p.takeDamage(6, this.pos);
   }
@@ -713,19 +731,23 @@ export class NPCManager {
           }
         }
         if (!done && g.traffic.hitGetaway(pr.pos, 2.5, pr.damage)) done = true;
-      } else if (p.center.distanceTo(pr.pos) < 1.0 + pr.size) {
-        if (p.takeDamage(pr.damage, pr.pos) && pr.pull) {
-          const toward = _v.subVectors(pr.pull.pos, p.pos).normalize();
-          p.vel.addScaledVector(toward, 18);
+      } else if (pr.owner === 'enemy') {
+        for (const pl of g.players()) {
+          if (pl.center.distanceTo(pr.pos) >= 1.0 + pr.size) continue;
+          if (pl.takeDamage(pr.damage, pr.pos) && pr.pull && pl === p) {
+            const toward = _v.subVectors(pr.pull.pos, p.pos).normalize();
+            p.vel.addScaledVector(toward, 18);
+          }
+          done = true;
+          if (pr.kind === 'bomb') this.explosion(pr.pos, 4);
+          break;
         }
-        done = true;
-        if (pr.kind === 'bomb') this.explosion(pr.pos, 4);
       }
       if (!done && (hitW || pr.pos.y < 0)) {
         done = true;
         if (pr.kind === 'bomb') {
           this.explosion(pr.pos, 4);
-          if (p.center.distanceTo(pr.pos) < 4.5) p.takeDamage(pr.damage, pr.pos);
+          for (const pl of g.players()) if (pl.center.distanceTo(pr.pos) < 4.5) pl.takeDamage(pr.damage, pr.pos);
         } else this.spark(pr.pos, pr.kind === 'sand' ? 0xc9a66b : 0xffffff, 0.6);
       }
       if (done) { pr.dead = true; pr.mesh.removeFromParent(); if (pr.trail) pr.trail.removeFromParent(); }

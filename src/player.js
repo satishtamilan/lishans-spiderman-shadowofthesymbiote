@@ -427,8 +427,11 @@ export class Player {
     const from = this.model.handWorld(false, new THREE.Vector3());
     const target = this.game.npcs.aimTarget(from, dir, 40);
     if (target) dir.subVectors(target, from).normalize();
-    this.game.npcs.spawnProjectile({ kind: 'web', pos: from, vel: dir.multiplyScalar(70), owner: 'player', damage: this.damage * 0.5 });
+    const vel = dir.multiplyScalar(70);
+    this.game.npcs.spawnProjectile({ kind: 'web', pos: from, vel, owner: 'player', damage: this.damage * 0.5 });
     this.game.audio.thwip();
+    const r = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
+    this.game.net?.send({ t: 'fx', p: r(from), v: r(vel) });
   }
 
   // ---------- visuals ----------

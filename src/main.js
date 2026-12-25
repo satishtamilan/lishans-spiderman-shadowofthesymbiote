@@ -192,7 +192,7 @@ class Game {
     const status = (msg) => { $('coopStatus').textContent = msg; };
     $('btnCoop').onclick = () => { $('title').classList.add('hidden'); $('coop').classList.remove('hidden'); status(''); $('joinCode').focus(); };
     $('btnCoopBack').onclick = () => {
-      this.net?.peer?.destroy();
+      this.net?.destroy();
       this.net = null;
       $('coop').classList.add('hidden'); $('title').classList.remove('hidden');
     };
@@ -210,7 +210,7 @@ class Game {
       const code = $('joinCode').value.trim().toUpperCase();
       if (code.length !== 5) { status('Enter the 5-letter room code from the host'); return; }
       if (!window.Peer) { status('Networking library failed to load'); return; }
-      this.net?.peer?.destroy();
+      this.net?.destroy();
       this.net = new Net(this);
       this.net.join(code, status, () => {
         $('coop').classList.add('hidden');

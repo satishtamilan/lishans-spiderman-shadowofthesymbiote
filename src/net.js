@@ -4,6 +4,7 @@ import { Player } from './player.js';
 import { CRIME_TYPES } from './crime.js';
 import { damp, angleLerp, makeCanvasTexture } from './utils.js';
 import { TURN_SERVERS } from './turn.js';
+import { RelayHost, RelayGuest, RelayConn } from './relay.js';
 
 const PREFIX = 'lishans-sots-';
 const PEER_OPTIONS = {
@@ -226,8 +227,10 @@ export class Net {
     this.role = 'host';
     this.onStatus = onStatus;
     this.code = roomCode();
+    const ready = () => { if (!this.open) { this.open = true; onStatus(`Room code: ${this.code}`); } };
+    this.relay = new RelayHost(this.code, (c) => this.attach(c), ready);
     this.peer = new window.Peer(PREFIX + this.code, PEER_OPTIONS);
-    this.peer.on('open', () => { this.open = true; onStatus(`Room code: ${this.code}`); });
+    this.peer.on('open', ready);
     // Phones suspend background tabs, which drops the room from the PeerJS server; re-register on return.
     if (!this.onVisible) {
       this.onVisible = () => {
@@ -235,56 +238,88 @@ export class Net {
       };
       document.addEventListener('visibilitychange', this.onVisible);
     }
-    this.peer.on('connection', (c) => {
-      if (this.conn && this.conn.open) { c.on('open', () => c.close()); return; }
-      this.attach(c);
-    });
+    this.peer.on('connection', (c) => this.attach(c));
     this.peer.on('disconnected', () => { if (!this.peer.destroyed) this.peer.reconnect(); });
     this.peer.on('error', (e) => {
-      if (e.type === 'unavailable-id') { this.peer.destroy(); this.host(onStatus); }
-      else onStatus(`Network error: ${e.type}`);
+      if (e.type === 'unavailable-id') { this.peer.destroy(); this.relay.destroy(); this.open = false; this.host(onStatus); }
+      else setTimeout(() => { if (!this.open) onStatus(`Network error: ${e.type}`); }, 8000);
     });
   }
 
+  // The guest tries a direct WebRTC link first and falls back to the relay if it hasn't opened within a few
+  // seconds or fails outright. Whichever opens first carries the guest's hello, and the host follows it.
   join(code, onStatus, onReady) {
     this.role = 'guest';
     this.onStatus = onStatus;
     this.onReady = onReady;
     this.code = code.trim().toUpperCase();
     onStatus('Connecting…');
+    const startRelay = () => {
+      if (this.relayGuest || this.connected || this.role !== 'guest') return;
+      onStatus('Connecting through the relay…');
+      this.relayGuest = new RelayGuest(this.code, (c) => this.attach(c), (why) => {
+        if (this.connected) return;
+        onStatus(why === 'no-broker'
+          ? 'Could not reach the game servers. Check your internet and try again.'
+          : 'Room not found. Check the code, and keep the host\'s game open on screen.');
+      });
+    };
+    this.relayTimer = setTimeout(startRelay, 5000);
     this.peer = new window.Peer(PEER_OPTIONS);
-    const blocked = 'Found the room, but your two networks blocked the connection. Try both devices on the same Wi-Fi.';
     this.peer.on('open', () => {
       onStatus('Looking for the room…');
       const c = this.peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
       this.attach(c);
-      c.on('iceStateChanged', (state) => { if (state === 'failed' && !this.connected) onStatus(blocked); });
-      this.joinTimer = setTimeout(() => { if (!this.connected) onStatus(blocked); }, 20000);
+      c.on('iceStateChanged', (state) => { if (state === 'failed' || state === 'disconnected') startRelay(); });
     });
-    this.peer.on('error', (e) => {
-      clearTimeout(this.joinTimer);
-      if (e.type === 'peer-unavailable') onStatus('Room not found. Check the code, and keep the host\'s game open on screen.');
-      else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') onStatus('Could not reach the matchmaking server. Check your internet and try again.');
-      else onStatus(`Network error: ${e.type}`);
-    });
+    this.peer.on('error', startRelay);
   }
 
   attach(c) {
-    this.conn = c;
     c.on('open', () => {
-      this.connected = true;
-      clearTimeout(this.joinTimer);
-      const g = this.game;
-      this.remote = new RemotePlayer(g, this.isHost ? 'PLAYER 2' : 'PLAYER 1');
-      this.send({ t: 'hello', p: [r2(g.player.pos.x), r2(g.player.pos.y), r2(g.player.pos.z)] });
-      if (this.isHost) {
-        g.ui.notify('PLAYER 2 JOINED', 'Swing together and stop crimes!');
-        g.audio.success();
-      } else this.onReady?.();
+      if (this.isGuest) {
+        if (this.conn && this.conn !== c) c.close();
+        else this.adopt(c);
+      }
     });
-    c.on('data', (m) => this.onMessage(m));
-    c.on('close', () => this.onClose());
-    c.on('error', () => this.onClose());
+    c.on('data', (m) => {
+      if (c !== this.conn) {
+        if (!(this.isHost && m.t === 'hello')) return;
+        this.adopt(c);
+      }
+      this.onMessage(m);
+    });
+    const lost = () => { if (c === this.conn) this.onClose(); };
+    c.on('close', lost);
+    c.on('error', lost);
+  }
+
+  adopt(c) {
+    const old = this.conn;
+    this.conn = c;
+    if (old && old !== c) old.close();
+    const g = this.game;
+    const fresh = !this.connected;
+    this.connected = true;
+    clearTimeout(this.relayTimer);
+    if (fresh) this.remote = new RemotePlayer(g, this.isHost ? 'PLAYER 2' : 'PLAYER 1');
+    this.send({ t: 'hello', p: [r2(g.player.pos.x), r2(g.player.pos.y), r2(g.player.pos.z)] });
+    if (this.isHost) {
+      if (fresh) { g.ui.notify('PLAYER 2 JOINED', 'Swing together and stop crimes!'); g.audio.success(); }
+      return;
+    }
+    if (c instanceof RelayConn) this.peer?.destroy();
+    else { this.relayGuest?.destroy(); this.relayGuest = null; }
+    this.onReady?.();
+  }
+
+  destroy() {
+    clearTimeout(this.relayTimer);
+    this.role = null;
+    this.peer?.destroy();
+    this.relay?.destroy();
+    this.relayGuest?.destroy();
+    if (this.onVisible) document.removeEventListener('visibilitychange', this.onVisible);
   }
 
   send(m) { if (this.conn && this.conn.open) this.conn.send(m); }
@@ -333,8 +368,7 @@ export class Net {
       g.crime.client = false;
       g.weather.setMode(g.settings.weather);
       g.ui.setObjective('Free Roam', 'Partner left — patrol the city and stop crimes');
-      this.role = null;
-      this.peer?.destroy();
+      this.destroy();
     }
   }
 

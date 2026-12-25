@@ -3,8 +3,18 @@ import { Humanoid } from './character.js';
 import { Player } from './player.js';
 import { CRIME_TYPES } from './crime.js';
 import { damp, angleLerp, makeCanvasTexture } from './utils.js';
+import { TURN_SERVERS } from './turn.js';
 
 const PREFIX = 'lishans-sots-';
+const PEER_OPTIONS = {
+  debug: 1,
+  config: {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+      ...TURN_SERVERS,
+    ],
+  },
+};
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ENEMY_TYPES = ['thug', 'gunner', 'brute'];
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -216,8 +226,15 @@ export class Net {
     this.role = 'host';
     this.onStatus = onStatus;
     this.code = roomCode();
-    this.peer = new window.Peer(PREFIX + this.code, { debug: 1 });
+    this.peer = new window.Peer(PREFIX + this.code, PEER_OPTIONS);
     this.peer.on('open', () => { this.open = true; onStatus(`Room code: ${this.code}`); });
+    // Phones suspend background tabs, which drops the room from the PeerJS server; re-register on return.
+    if (!this.onVisible) {
+      this.onVisible = () => {
+        if (document.visibilityState === 'visible' && this.peer?.disconnected && !this.peer.destroyed) this.peer.reconnect();
+      };
+      document.addEventListener('visibilitychange', this.onVisible);
+    }
     this.peer.on('connection', (c) => {
       if (this.conn && this.conn.open) { c.on('open', () => c.close()); return; }
       this.attach(c);
@@ -235,12 +252,21 @@ export class Net {
     this.onReady = onReady;
     this.code = code.trim().toUpperCase();
     onStatus('Connecting…');
-    this.peer = new window.Peer({ debug: 1 });
+    this.peer = new window.Peer(PEER_OPTIONS);
+    const blocked = 'Found the room, but your two networks blocked the connection. Try both devices on the same Wi-Fi.';
     this.peer.on('open', () => {
-      this.attach(this.peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' }));
-      this.joinTimer = setTimeout(() => { if (!this.connected) onStatus('Could not reach that room. Check the code and try again.'); }, 15000);
+      onStatus('Looking for the room…');
+      const c = this.peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
+      this.attach(c);
+      c.on('iceStateChanged', (state) => { if (state === 'failed' && !this.connected) onStatus(blocked); });
+      this.joinTimer = setTimeout(() => { if (!this.connected) onStatus(blocked); }, 20000);
     });
-    this.peer.on('error', (e) => onStatus(e.type === 'peer-unavailable' ? 'Room not found. Check the code.' : `Network error: ${e.type}`));
+    this.peer.on('error', (e) => {
+      clearTimeout(this.joinTimer);
+      if (e.type === 'peer-unavailable') onStatus('Room not found. Check the code, and keep the host\'s game open on screen.');
+      else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') onStatus('Could not reach the matchmaking server. Check your internet and try again.');
+      else onStatus(`Network error: ${e.type}`);
+    });
   }
 
   attach(c) {
